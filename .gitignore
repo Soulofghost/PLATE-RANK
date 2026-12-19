@@ -11,4 +11,3 @@ supabase/functions/.env
 *.apk
 *.zip
 release-assets/
-android/
