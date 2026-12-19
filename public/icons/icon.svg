@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#0B0D0F"/>
+  <rect x="24" y="24" width="464" height="464" rx="92" stroke="#22272E" stroke-width="12"/>
+  <circle cx="256" cy="256" r="144" stroke="#22272E" stroke-width="24"/>
+  <path d="M256 112a144 144 0 0 1 135 93" stroke="#A3E635" stroke-width="24" stroke-linecap="round"/>
+  <path d="M391 205a144 144 0 0 1-38 158" stroke="#10B981" stroke-width="24" stroke-linecap="round"/>
+  <circle cx="256" cy="256" r="76" stroke="#2D333B" stroke-width="8"/>
+  <text x="256" y="284" text-anchor="middle" fill="#F3F5F8" font-family="Manrope,system-ui,sans-serif" font-weight="700" font-size="96">P</text>
+</svg>

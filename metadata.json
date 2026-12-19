@@ -1,0 +1,6 @@
+{
+  "name": "PlateRank",
+  "description": "Precision nutrition tracker for Indian, Kerala, and international gym meals with AI meal photo analysis and deterministic Plate Scoring.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
