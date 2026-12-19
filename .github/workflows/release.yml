@@ -169,14 +169,36 @@ jobs:
 
       - name: Sync Capacitor Android project
         run: |
-          if [ ! -d android ]; then
+          if [ ! -f android/gradlew ] || [ ! -f android/gradle/wrapper/gradle-wrapper.jar ] || [ ! -f android/settings.gradle ] || [ ! -f android/build.gradle ]; then
+            echo "Android project or Gradle wrapper is missing; regenerating from @capacitor/android..."
+            rm -rf android
             ./node_modules/.bin/cap add android
           fi
+          node -e "
+            const fs = require('fs');
+            const p = 'android/app/src/main/AndroidManifest.xml';
+            if (fs.existsSync(p)) {
+              let xml = fs.readFileSync(p, 'utf8');
+              if (!xml.includes('android.permission.CAMERA')) {
+                xml = xml.replace(
+                  '</manifest>',
+                  '    <uses-permission android:name=\"android.permission.CAMERA\" />\n    <uses-feature android:name=\"android.hardware.camera\" android:required=\"false\" />\n</manifest>'
+                );
+                fs.writeFileSync(p, xml);
+                console.log('Added CAMERA permission to AndroidManifest.xml');
+              }
+            }
+          "
           ./node_modules/.bin/cap sync android
+          ls -la android android/gradle/wrapper
 
       - name: Build Android APK
         working-directory: android
         run: |
+          if [ ! -f gradlew ]; then
+            echo "::error::android/gradlew still missing after cap add android"
+            exit 1
+          fi
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon --stacktrace
 
