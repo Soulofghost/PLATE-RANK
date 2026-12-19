@@ -1,0 +1,60 @@
+name: Build & Release Bundle
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package-zip:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Type-check
+        run: npm run lint
+
+      - name: Build production client
+        run: npm run build
+
+      - name: Package production ZIP bundle
+        run: |
+          VERSION="${GITHUB_REF_NAME:-local}"
+          zip -r "platerank-${VERSION}.zip" \
+            dist \
+            server.ts \
+            src \
+            public \
+            supabase \
+            package.json \
+            tsconfig.json \
+            vite.config.ts \
+            .env.example \
+            README.md \
+            -x "node_modules/*" ".git/*" "*.env" "*.env.local"
+
+      - name: Upload ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: platerank-release-zip
+          path: platerank-*.zip
+
+      - name: Attach ZIP to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: platerank-*.zip
+          generate_release_notes: true
