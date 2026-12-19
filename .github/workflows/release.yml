@@ -141,7 +141,9 @@ jobs:
           java-version: '21'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools build-tools;35.0.0 platforms;android-35'
 
       - name: Install dependencies & build web assets
         run: |
