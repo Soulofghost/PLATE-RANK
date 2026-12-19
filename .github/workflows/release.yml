@@ -1,4 +1,4 @@
-name: Build & Release Bundle
+name: Build & Publish GitHub Release (APK + ZIP)
 
 on:
   push:
@@ -10,7 +10,8 @@ permissions:
   contents: write
 
 jobs:
-  package-zip:
+  build-zip:
+    name: Build Release ZIP
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -30,7 +31,7 @@ jobs:
       - name: Build production client
         run: npm run build
 
-      - name: Package production ZIP bundle
+      - name: Package ZIP bundle
         run: |
           VERSION="${GITHUB_REF_NAME:-local}"
           zip -r "platerank-${VERSION}.zip" \
@@ -38,7 +39,9 @@ jobs:
             server.ts \
             src \
             public \
+            docs \
             supabase \
+            capacitor.config.json \
             package.json \
             tsconfig.json \
             vite.config.ts \
@@ -52,9 +55,94 @@ jobs:
           name: platerank-release-zip
           path: platerank-*.zip
 
-      - name: Attach ZIP to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+  build-apk:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies & build web assets
+        run: |
+          npm install
+          npm run build
+
+      - name: Override Capacitor server URL if configured
+        env:
+          PLATERANK_APP_URL: ${{ vars.PLATERANK_APP_URL }}
+        run: |
+          if [ -n "$PLATERANK_APP_URL" ]; then
+            node -e "
+              const fs = require('fs');
+              const cfg = JSON.parse(fs.readFileSync('capacitor.config.json', 'utf8'));
+              cfg.server = { ...(cfg.server || {}), url: process.env.PLATERANK_APP_URL };
+              fs.writeFileSync('capacitor.config.json', JSON.stringify(cfg, null, 2) + '\n');
+            "
+          fi
+
+      - name: Generate Android project via Capacitor
+        run: |
+          npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+          npx cap add android
+          npx cap sync android
+
+      - name: Build Android APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Copy APK to release filename
+        run: |
+          VERSION="${GITHUB_REF_NAME:-local}"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "platerank-${VERSION}.apk"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: platerank-release-apk
+          path: platerank-*.apk
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-zip, build-apk]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA-256 checksums
+        working-directory: release-assets
+        run: sha256sum platerank-* > SHA256SUMS.txt
+
+      - name: Create GitHub Release with APK, ZIP & checksums
         uses: softprops/action-gh-release@v2
         with:
-          files: platerank-*.zip
           generate_release_notes: true
+          body: |
+            ## Downloads
+            - **Android App (`.apk`)**: Install on Android directly (enable *Install unknown apps* if prompted). Signed with the debug keystore for sideloading.
+            - **Production Bundle (`.zip`)**: Built client (`dist/`), Express server, database migrations, docs, and source code.
+            - **Integrity (`SHA256SUMS.txt`)**: SHA-256 checksums for verifying downloads.
+          files: |
+            release-assets/platerank-*.apk
+            release-assets/platerank-*.zip
+            release-assets/SHA256SUMS.txt

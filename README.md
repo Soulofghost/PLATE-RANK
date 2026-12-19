@@ -71,28 +71,40 @@
 | Distribution | Format | Status | How to Get It |
 | :--- | :--- | :--- | :--- |
 | **Live Web App (PWA)** | Browser / Home Screen | **Available Now** | Open the [Live App](https://ais-pre-h32n6py3cpl37twcre5ls5-360701490977.asia-southeast1.run.app) and tap **Install / Add to Home screen** in Chrome (Android/Desktop) or Safari (iOS). |
-| **Source & Build Bundle** | `.zip` Archive | **Automated via GitHub Actions** | Push a version tag (`v1.0.0`) or run the **Build & Release Bundle** workflow to generate `platerank-v1.0.0.zip` automatically (`.github/workflows/release.yml`). |
-| **Android Native Package** | `.apk` (Capacitor) | **Build from Source** | PlateRank ships as an installable PWA today rather than a pre-built `.apk` binary. Follow the commands below to package a sideloadable Android `.apk` anytime. |
+| **Android App** | `.apk` (Capacitor) | **Auto-built on GitHub Releases** | Download `platerank-vX.Y.Z.apk` from your repository's **Releases** tab (generated automatically by `.github/workflows/release.yml`). |
+| **Source & Build Bundle** | `.zip` Archive | **Auto-built on GitHub Releases** | Download `platerank-vX.Y.Z.zip` + `SHA256SUMS.txt` from your repository's **Releases** tab. |
+
+### Publish a New GitHub Release (`.apk` + `.zip`)
+1. Push or sync this repository to GitHub.
+2. *(Optional)* In **GitHub → Settings → Secrets and variables → Actions → Variables**, add `PLATERANK_APP_URL` pointing to your live HTTPS server URL (defaults to the shared preview URL in `capacitor.config.json`).
+3. Create and push a version tag:
+   ```bash
+   git tag v1.0.0
+   git push origin v1.0.0
+   ```
+GitHub Actions automatically runs type checks, builds the production web app, packages **`platerank-v1.0.0.zip`**, compiles **`platerank-v1.0.0.apk`** using Capacitor + Android SDK, generates **`SHA256SUMS.txt`**, and publishes all three under **Releases**.
+
+You can also run the workflow manually from **GitHub → Actions → Build & Publish GitHub Release (APK + ZIP) → Run workflow**.
 
 ### Create a Local Release `.zip`
 ```bash
 npm ci
 npm run lint
 npm run build
-zip -r platerank-release.zip dist server.ts src public supabase package.json tsconfig.json vite.config.ts .env.example README.md -x "node_modules/*" ".git/*" "*.env" "*.env.local"
+zip -r platerank-release.zip dist server.ts src public docs supabase capacitor.config.json package.json tsconfig.json vite.config.ts .env.example README.md -x "node_modules/*" ".git/*" "*.env" "*.env.local"
 ```
 
-### Package an Android `.apk` (Optional, via Capacitor)
-> Requires **Node.js 22+**, **Android Studio**, and **JDK 17+**. Point `server.url` in Capacitor config to your hosted HTTPS backend so authenticated API calls work on-device.
+### Build an Android `.apk` Locally (Optional)
+> Requires **Node.js 22+**, **Android Studio**, and **JDK 21**. Uses the committed `capacitor.config.json`.
 
 ```bash
-npm install @capacitor/core @capacitor/cli @capacitor/android
-npx cap init PlateRank app.platerank.nutrition --web-dir=dist
+npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
 npm run build
 npx cap add android
 npx cap sync android
-npx cap open android   # Build → Build Bundle(s) / APK(s) → Build APK(s)
+cd android && ./gradlew assembleDebug
 ```
+The compiled APK is saved to `android/app/build/outputs/apk/debug/app-debug.apk`.
 
 ---
 
