@@ -5,6 +5,12 @@ on:
     tags:
       - 'v*.*.*'
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag to publish (e.g. v1.0.0). Leave empty for artifacts only.'
+        required: false
+        default: 'v1.0.0'
+        type: string
 
 permissions:
   contents: write
@@ -13,9 +19,22 @@ jobs:
   build-zip:
     name: Build Release ZIP
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Resolve version label
+        id: ver
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ inputs.release_tag }}" ]; then
+            echo "version=${{ inputs.release_tag }}" >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            echo "version=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=build-${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -23,7 +42,7 @@ jobs:
           node-version: '22'
 
       - name: Install dependencies
-        run: npm install
+        run: npm install --no-audit --no-fund --legacy-peer-deps
 
       - name: Type-check
         run: npm run lint
@@ -32,8 +51,9 @@ jobs:
         run: npm run build
 
       - name: Package ZIP bundle
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
         run: |
-          VERSION="${GITHUB_REF_NAME:-local}"
           zip -r "platerank-${VERSION}.zip" \
             dist \
             server.ts \
@@ -58,6 +78,7 @@ jobs:
   build-apk:
     name: Build Android APK
     runs-on: ubuntu-latest
+    needs: build-zip
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -78,7 +99,7 @@ jobs:
 
       - name: Install dependencies & build web assets
         run: |
-          npm install
+          npm install --no-audit --no-fund --legacy-peer-deps
           npm run build
 
       - name: Override Capacitor server URL if configured
@@ -96,7 +117,7 @@ jobs:
 
       - name: Generate Android project via Capacitor
         run: |
-          npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+          npm install --no-save --no-audit --no-fund --legacy-peer-deps @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
           npx cap add android
           npx cap sync android
 
@@ -107,8 +128,9 @@ jobs:
           ./gradlew assembleDebug --no-daemon
 
       - name: Copy APK to release filename
+        env:
+          VERSION: ${{ needs.build-zip.outputs.version }}
         run: |
-          VERSION="${GITHUB_REF_NAME:-local}"
           cp android/app/build/outputs/apk/debug/app-debug.apk "platerank-${VERSION}.apk"
 
       - name: Upload APK artifact
@@ -120,9 +142,12 @@ jobs:
   publish-release:
     name: Publish GitHub Release
     needs: [build-zip, build-apk]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Download release artifacts
         uses: actions/download-artifact@v4
         with:
@@ -136,11 +161,13 @@ jobs:
       - name: Create GitHub Release with APK, ZIP & checksums
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ needs.build-zip.outputs.version }}
+          name: PlateRank ${{ needs.build-zip.outputs.version }}
           generate_release_notes: true
           body: |
             ## Downloads
-            - **Android App (`.apk`)**: Install on Android directly (enable *Install unknown apps* if prompted). Signed with the debug keystore for sideloading.
-            - **Production Bundle (`.zip`)**: Built client (`dist/`), Express server, database migrations, docs, and source code.
+            - **Android App (`.apk`)**: Tap `platerank-${{ needs.build-zip.outputs.version }}.apk` to download and install on Android (enable *Install unknown apps* if prompted). Signed with the debug keystore for sideloading.
+            - **Production Bundle (`.zip`)**: Built web client (`dist/`), Express API server, database migrations, docs, and source code.
             - **Integrity (`SHA256SUMS.txt`)**: SHA-256 checksums for verifying downloads.
           files: |
             release-assets/platerank-*.apk
