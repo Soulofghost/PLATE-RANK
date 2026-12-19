@@ -169,9 +169,8 @@ jobs:
 
       - name: Sync Capacitor Android project
         run: |
-          if [ ! -d android ]; then
-            ./node_modules/.bin/cap add android
-          fi
+          rm -rf android
+          ./node_modules/.bin/cap add android
           ./node_modules/.bin/cap sync android
 
       - name: Build Android APK
