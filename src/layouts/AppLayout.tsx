@@ -1,4 +1,4 @@
-import { NavLink, Outlet } from 'react-router-dom';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   BookOpen,
   CalendarDays,
@@ -23,6 +23,7 @@ const DESKTOP_NAV = [
 
 export function AppLayout() {
   const online = useOnlineStatus();
+  const location = useLocation();
 
   return (
     <div className="min-h-dvh flex flex-col md:flex-row bg-bg">
@@ -59,7 +60,9 @@ export function AppLayout() {
       <div className="flex-1 min-w-0 flex flex-col">
         {!online && <OfflineBanner />}
         <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-[max(1.25rem,env(safe-area-inset-top))] pb-24 md:pb-10">
-          <Outlet />
+          <div key={location.pathname} className="animate-pr-page">
+            <Outlet />
+          </div>
         </main>
       </div>
 

@@ -5,29 +5,49 @@ import path from 'path';
 import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
+  const rootDir = import.meta.dirname;
   return {
     plugins: [
       react(),
       tailwindcss(),
-      // Copies src/assets into dist/ so root-relative URLs like
-      // "/src/assets/images/..." (e.g. generate_image output) still resolve
-      // in production builds. Do not remove.
+      // Remove unreferenced AI Studio chat attachment screenshots from production dist/
+      // so they are never bundled into web deploys or the Android APK.
       {
-        name: 'copy-unbundled-src-assets',
+        name: 'prune-unreferenced-public-attachments',
         apply: 'build',
         closeBundle(error?: Error): void {
-          if (error) {
-            return;
-          }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
-          const distAssets = path.resolve(distDir, 'src/assets');
-          if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
-            fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+          if (error) return;
+          const attachmentsDir = path.resolve(rootDir, 'dist/assets/aistudio');
+          if (fs.existsSync(attachmentsDir)) {
+            fs.rmSync(attachmentsDir, { recursive: true, force: true });
           }
         },
       },
     ],
+    build: {
+      chunkSizeWarningLimit: 700,
+      rolldownOptions: {
+        output: {
+          manualChunks(id: string) {
+            if (!id.includes('node_modules')) return undefined;
+            if (id.includes('recharts') || id.includes('d3-')) return 'vendor-charts';
+            if (id.includes('html5-qrcode')) return 'vendor-scanner';
+            if (id.includes('firebase')) return 'vendor-firebase';
+            if (id.includes('@capacitor')) return 'vendor-capacitor';
+            if (id.includes('lucide-react')) return 'vendor-icons';
+            if (
+              id.includes('/react/') ||
+              id.includes('/react-dom/') ||
+              id.includes('react-router') ||
+              id.includes('/scheduler/')
+            ) {
+              return 'vendor-react';
+            }
+            return undefined;
+          },
+        },
+      },
+    },
     // Pre-bundle pre-installed React hook libraries at boot so lazy discovery
     // with HMR disabled cannot split React across mismatched .vite/deps hashes.
     optimizeDeps: {
@@ -49,7 +69,7 @@ export default defineConfig(() => {
     resolve: {
       dedupe: ['react', 'react-dom'],
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(rootDir, '.'),
       },
     },
     server: {

@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import zlib from 'zlib';
 import { GoogleGenAI } from '@google/genai';
 import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import { createServer as createViteServer } from 'vite';
@@ -75,11 +76,53 @@ for (const candidate of [
   }
 }
 
+// Lightweight zero-dependency async gzip compression for API JSON responses >= 1 KB
+app.use((req, res, next) => {
+  if (req.method === 'HEAD' || req.method === 'OPTIONS') {
+    next();
+    return;
+  }
+  const acceptEncoding = String(req.headers['accept-encoding'] ?? '');
+  if (!acceptEncoding.includes('gzip')) {
+    next();
+    return;
+  }
+  const origJson = res.json.bind(res);
+  res.json = ((body: unknown) => {
+    let serialized: string;
+    try {
+      serialized = JSON.stringify(body);
+    } catch {
+      return origJson(body);
+    }
+    if (!serialized || serialized.length < 1024 || res.headersSent || res.getHeader('Content-Encoding')) {
+      return origJson(body);
+    }
+    const buf = Buffer.from(serialized, 'utf8');
+    zlib.gzip(buf, { level: 6 }, (err, compressed) => {
+      if (res.headersSent) return;
+      if (err || compressed.length >= buf.length) {
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Content-Length', String(buf.length));
+        res.end(buf);
+        return;
+      }
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Content-Encoding', 'gzip');
+      res.append('Vary', 'Accept-Encoding');
+      res.setHeader('Content-Length', String(compressed.length));
+      res.end(compressed);
+    });
+    return res;
+  }) as typeof res.json;
+  next();
+});
+
 app.use('/api', (req, res, next) => {
   const origin = req.headers.origin;
   if (origin && ALLOWED_CORS_ORIGINS.has(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
-    res.setHeader('Vary', 'Origin');
+    res.append('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, x-user-timezone');
     res.setHeader('Access-Control-Max-Age', '86400');
@@ -88,18 +131,42 @@ app.use('/api', (req, res, next) => {
     res.status(origin && ALLOWED_CORS_ORIGINS.has(origin) ? 204 : 403).end();
     return;
   }
+  res.setHeader('Cache-Control', 'no-store');
   next();
 });
 
+// Coalesced DB health probe (single-flight + 2s TTL) so concurrent uptime checks cannot stampede the DB pool
+let healthInFlight: Promise<boolean> | null = null;
+let healthCache: { ok: boolean; expiresAt: number } | null = null;
+
+async function checkDatabaseHealth(): Promise<boolean> {
+  const now = Date.now();
+  if (healthCache && healthCache.expiresAt > now) {
+    return healthCache.ok;
+  }
+  if (!healthInFlight) {
+    healthInFlight = db
+      .execute(sql`SELECT 1`)
+      .then(() => {
+        healthCache = { ok: true, expiresAt: Date.now() + 2_000 };
+        return true;
+      })
+      .catch((err) => {
+        console.error('GET /api/health check failed:', err instanceof Error ? err.message : err);
+        healthCache = { ok: false, expiresAt: Date.now() + 2_000 };
+        return false;
+      })
+      .finally(() => {
+        healthInFlight = null;
+      });
+  }
+  return healthInFlight;
+}
+
 // Lightweight unauthenticated health probe for load balancers & uptime checks
 app.get('/api/health', async (_req, res) => {
-  try {
-    await db.execute(sql`SELECT 1`);
-    res.status(200).json({ status: 'ok' });
-  } catch (err) {
-    console.error('GET /api/health check failed:', err instanceof Error ? err.message : err);
-    res.status(503).json({ status: 'unavailable' });
-  }
+  const ok = await checkDatabaseHealth();
+  res.status(ok ? 200 : 503).json({ status: ok ? 'ok' : 'unavailable' });
 });
 
 // Modular API routers
@@ -1513,7 +1580,13 @@ async function startServer() {
         setHeaders(res, filePath) {
           if (filePath.includes(`${path.sep}assets${path.sep}`)) {
             res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-          } else if (filePath.endsWith(`${path.sep}index.html`)) {
+          } else if (filePath.includes(`${path.sep}icons${path.sep}`) || filePath.endsWith(`${path.sep}favicon.ico`)) {
+            res.setHeader('Cache-Control', 'public, max-age=604800');
+          } else if (
+            filePath.endsWith(`${path.sep}index.html`) ||
+            filePath.endsWith(`${path.sep}sw.js`) ||
+            filePath.endsWith(`${path.sep}manifest.webmanifest`)
+          ) {
             res.setHeader('Cache-Control', 'no-cache');
           }
         },

@@ -1,5 +1,33 @@
 import React, { useEffect } from 'react';
 import { AlertCircle, Loader2, WifiOff, X } from 'lucide-react';
+import { useCountUp } from '../../hooks/useCountUp.ts';
+
+export function AnimatedNumber({
+  value,
+  decimals = 0,
+  prefix = '',
+  suffix = '',
+  durationMs = 420,
+  className = '',
+}: {
+  value: number;
+  decimals?: number;
+  prefix?: string;
+  suffix?: string;
+  durationMs?: number;
+  className?: string;
+}) {
+  const animated = useCountUp(value, durationMs);
+  const formatted =
+    decimals > 0 ? animated.toFixed(decimals) : String(Math.round(animated));
+  return (
+    <span className={`tabular-nums ${className}`}>
+      {prefix}
+      {formatted}
+      {suffix}
+    </span>
+  );
+}
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
@@ -170,7 +198,7 @@ export function SegmentedControl<T extends string>({
             role="tab"
             aria-selected={active}
             onClick={() => onChange(opt.value)}
-            className={`flex-1 rounded-[6px] px-3 py-1.5 min-h-[34px] text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
+            className={`flex-1 rounded-[6px] px-3 py-1.5 min-h-[34px] text-xs font-medium transition-all duration-150 active:scale-[0.97] whitespace-nowrap shrink-0 ${
               active
                 ? 'bg-bg-elevated text-ink-primary border border-border-subtle'
                 : 'text-ink-secondary hover:text-ink-primary border border-transparent'
@@ -199,7 +227,7 @@ export function ProgressBar({
   colorClass?: string;
   warnOver?: boolean;
 }) {
-  const pct = max > 0 ? Math.min(100, (value / max) * 100) : 0;
+  const ratio = max > 0 ? Math.min(1, Math.max(0, value / max)) : 0;
   const over = max > 0 && value > max * 1.05;
   const barColor = warnOver && over ? 'bg-accent-coral' : colorClass;
   return (
@@ -207,7 +235,7 @@ export function ProgressBar({
       <div className="flex items-baseline justify-between gap-2 text-xs">
         <span className="text-ink-secondary font-medium truncate">{label}</span>
         <span className="font-mono tabular-nums text-ink-primary font-medium shrink-0">
-          {Math.round(value)}
+          <AnimatedNumber value={value} />
           <span className="text-ink-muted font-normal">
             /{Math.round(max)}
             {unit}
@@ -216,8 +244,8 @@ export function ProgressBar({
       </div>
       <div className="h-1.5 w-full rounded-full bg-bg-elevated overflow-hidden">
         <div
-          className={`h-full rounded-full transition-all duration-300 ${barColor}`}
-          style={{ width: `${pct}%` }}
+          className={`h-full w-full origin-left rounded-full transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${barColor}`}
+          style={{ transform: `scaleX(${ratio})` }}
         />
       </div>
     </div>
@@ -236,7 +264,7 @@ export function CircularProgress({
   max: number;
   size?: number;
   stroke?: number;
-  centerTop: string;
+  centerTop: React.ReactNode;
   centerBottom: string;
 }) {
   const r = (size - stroke) / 2;
@@ -269,7 +297,7 @@ export function CircularProgress({
           strokeLinecap="round"
           strokeDasharray={c}
           strokeDashoffset={dashOffset}
-          className="transition-all duration-300"
+          className="transition-[stroke-dashoffset,stroke] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-2">

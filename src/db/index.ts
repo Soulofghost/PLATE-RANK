@@ -7,10 +7,13 @@ declare global {
   var _postgresPool: Pool | undefined;
 }
 
+const rawPoolMax = Number.parseInt(process.env['DB_POOL_MAX'] ?? '20', 10);
+const POOL_MAX = Number.isFinite(rawPoolMax) ? Math.min(40, Math.max(5, rawPoolMax)) : 20;
+
 const POOL_RESILIENCE = {
-  max: 10,
+  max: POOL_MAX,
   idleTimeoutMillis: 30_000,
-  connectionTimeoutMillis: 20_000,
+  connectionTimeoutMillis: 15_000,
   query_timeout: 20_000,
   keepAlive: true,
   keepAliveInitialDelayMillis: 10_000,

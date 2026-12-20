@@ -26,7 +26,7 @@ import {
 import { useAuth } from '../contexts/AuthContext.tsx';
 import { useToast } from '../contexts/ToastContext.tsx';
 import type { DailyCheckin, MealLogRecord } from '../types/index.ts';
-import { Button, Card, EmptyState, ErrorState, Input, SegmentedControl, Skeleton } from '../components/ui/Primitives.tsx';
+import { AnimatedNumber, Button, Card, EmptyState, ErrorState, Input, SegmentedControl, Skeleton } from '../components/ui/Primitives.tsx';
 
 export default function ProgressPage() {
   const { profile, setProfile } = useAuth();
@@ -233,22 +233,22 @@ export default function ProgressPage() {
 
       {/* KPI Summary Strip */}
       <div className="grid grid-cols-3 gap-3">
-        <Card className="p-4">
+        <Card className="p-4 animate-pr-card">
           <p className="text-[11px] text-ink-muted">Adherence streak</p>
           <p className="text-2xl font-mono font-semibold tabular-nums text-accent-lime mt-1">
-            {streak}d
+            <AnimatedNumber value={streak} suffix="d" />
           </p>
         </Card>
-        <Card className="p-4">
+        <Card className="p-4 animate-pr-card pr-delay-1">
           <p className="text-[11px] text-ink-muted">Avg Plate Score</p>
           <p className="text-2xl font-mono font-semibold tabular-nums text-ink-primary mt-1">
-            {meals.length > 0 ? avgScore : '—'}
+            {meals.length > 0 ? <AnimatedNumber value={avgScore} /> : '—'}
           </p>
         </Card>
-        <Card className="p-4">
+        <Card className="p-4 animate-pr-card pr-delay-2">
           <p className="text-[11px] text-ink-muted">Avg Protein / day</p>
           <p className="text-2xl font-mono font-semibold tabular-nums text-ink-primary mt-1">
-            {dailySeries.length > 0 ? `${avgProtein}g` : '—'}
+            {dailySeries.length > 0 ? <AnimatedNumber value={avgProtein} suffix="g" /> : '—'}
           </p>
         </Card>
       </div>

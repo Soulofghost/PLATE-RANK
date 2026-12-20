@@ -98,6 +98,28 @@
   }
 }
 
+@keyframes pr-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pr-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.995);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 .animate-pr-toast {
   animation: pr-toast-in 160ms ease-out both;
 }
@@ -108,6 +130,27 @@
 
 .animate-pr-sheet {
   animation: pr-sheet-in 190ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-pr-page {
+  animation: pr-page-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.animate-pr-card {
+  animation: pr-card-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.pr-delay-1 {
+  animation-delay: 45ms;
+}
+
+.pr-delay-2 {
+  animation-delay: 90ms;
+}
+
+.pr-delay-3 {
+  animation-delay: 135ms;
 }
 
 @media (prefers-reduced-motion: reduce) {

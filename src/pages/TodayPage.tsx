@@ -53,6 +53,7 @@ import type {
   UserProductRecord,
 } from '../types/index.ts';
 import {
+  AnimatedNumber,
   Button,
   Card,
   CircularProgress,
@@ -535,18 +536,23 @@ export default function TodayPage() {
 
       {/* Focal Summary Card: Calories + Macros + Inline Hydration & Supps */}
       {targets && (
-        <Card className="p-4 sm:p-5 space-y-4">
+        <Card className="p-4 sm:p-5 space-y-4 animate-pr-card">
           <div className="flex flex-col sm:flex-row items-center gap-5">
             <CircularProgress
               value={totals.kcal}
               max={targets.kcalTarget}
-              centerTop={remainingKcal >= 0 ? String(remainingKcal) : `+${Math.abs(remainingKcal)}`}
+              centerTop={
+                <AnimatedNumber
+                  value={Math.abs(remainingKcal)}
+                  prefix={remainingKcal >= 0 ? '' : '+'}
+                />
+              }
               centerBottom={remainingKcal >= 0 ? 'kcal left' : 'kcal over'}
             />
             <div className="flex-1 w-full space-y-3">
               <div className="flex items-center justify-between gap-2 pb-2 border-b border-border-subtle">
                 <div className="text-xs text-ink-secondary font-mono tabular-nums">
-                  <span className="text-ink-primary font-semibold">{totals.kcal}</span> / {targets.kcalTarget} kcal
+                  <AnimatedNumber value={totals.kcal} className="text-ink-primary font-semibold" /> / {targets.kcalTarget} kcal
                 </div>
                 {meals.length > 0 ? (
                   <ScoreBadge score={avgScore} grade={gradeFromScore(avgScore)} size="sm" />
@@ -579,7 +585,7 @@ export default function TodayPage() {
             <div className="flex items-center gap-1.5">
               <Droplets className="h-3.5 w-3.5 text-accent-sky" />
               <span className="text-xs font-mono tabular-nums text-ink-primary">
-                {waterMl}
+                <AnimatedNumber value={waterMl} />
                 <span className="text-ink-muted">/{waterTarget}ml</span>
               </span>
               <button
@@ -648,15 +654,17 @@ export default function TodayPage() {
 
       {/* Streak Bar */}
       {streaks && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-border-subtle bg-bg-surface px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-border-subtle bg-bg-surface px-3.5 py-2.5 animate-pr-card pr-delay-1">
           <div className="flex items-center gap-2.5 text-xs">
             <Flame className="h-4 w-4 text-accent-lime shrink-0" />
             <span className="font-mono tabular-nums text-accent-lime font-semibold">
-              {completionStreak?.currentStreak ?? 0}d
+              <AnimatedNumber value={completionStreak?.currentStreak ?? 0} suffix="d" />
             </span>
             <span className="text-ink-secondary">streak</span>
             <span className="text-ink-muted">·</span>
-            <span className="font-mono tabular-nums text-ink-primary">{streaks.weeklyCompletionPct}%</span>
+            <span className="font-mono tabular-nums text-ink-primary">
+              <AnimatedNumber value={streaks.weeklyCompletionPct} suffix="%" />
+            </span>
             <span className="text-ink-muted">week</span>
           </div>
           <div className="flex items-center gap-1.5">

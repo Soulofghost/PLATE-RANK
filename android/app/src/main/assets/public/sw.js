@@ -1,4 +1,4 @@
-const CACHE_NAME = 'platerank-shell-v2';
+const CACHE_NAME = 'platerank-shell-v3';
 const APP_SHELL = ['/', '/manifest.webmanifest', '/icons/logo.png'];
 
 self.addEventListener('install', (event) => {

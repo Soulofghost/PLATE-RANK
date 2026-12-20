@@ -9,6 +9,7 @@ import {
 import { useAuth } from '../contexts/AuthContext.tsx';
 import { useToast } from '../contexts/ToastContext.tsx';
 import { Button } from '../components/ui/Primitives.tsx';
+import authPlateImg from '../assets/images/auth_indian_plate_1797658970200.jpg';
 
 export default function AuthPage() {
   const { user, profile, authError, clearAuthError } = useAuth();
@@ -58,7 +59,7 @@ export default function AuthPage() {
       <div className="relative hidden lg:block lg:col-span-7 overflow-hidden bg-bg-surface">
         {!imgFailed ? (
           <img
-            src="/src/assets/images/auth_indian_plate_1797658970200.jpg"
+            src={authPlateImg}
             alt="High-protein South Indian Kerala meal with matta rice, grilled chicken, egg whites, sambar, and beans thoran"
             referrerPolicy="no-referrer"
             onError={() => setImgFailed(true)}
