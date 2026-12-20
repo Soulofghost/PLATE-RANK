@@ -169,8 +169,8 @@ jobs:
 
       - name: Sync Capacitor Android project
         run: |
-          if [ ! -f android/gradlew ] || [ ! -f android/gradle/wrapper/gradle-wrapper.jar ] || [ ! -f android/settings.gradle ] || [ ! -f android/build.gradle ]; then
-            echo "Android project or Gradle wrapper is missing; regenerating from @capacitor/android..."
+          if [ ! -f android/gradlew ] || [ ! -f android/gradle/wrapper/gradle-wrapper.jar ] || [ ! -f android/settings.gradle ] || [ ! -f android/build.gradle ] || [ ! -f android/app/build.gradle ] || [ ! -f android/app/src/main/java/app/platerank/nutrition/MainActivity.java ]; then
+            echo "Android project or Gradle wrapper is missing/incomplete; regenerating from @capacitor/android..."
             rm -rf android
             ./node_modules/.bin/cap add android
           fi
@@ -190,6 +190,21 @@ jobs:
             }
           "
           ./node_modules/.bin/cap sync android
+          if command -v convert >/dev/null 2>&1 || (sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick); then
+            set -e
+            for entry in "mdpi:48:108" "hdpi:72:162" "xhdpi:96:216" "xxhdpi:144:324" "xxxhdpi:192:432"; do
+              IFS=":" read -r DENSITY ICON_PX FG_PX <<< "$entry"
+              DIR="android/app/src/main/res/mipmap-${DENSITY}"
+              mkdir -p "$DIR"
+              convert public/icons/pwa-512x512.png -resize "${ICON_PX}x${ICON_PX}" -strip "${DIR}/ic_launcher.png"
+              convert public/icons/pwa-maskable-512x512.png -resize "${ICON_PX}x${ICON_PX}" -strip "${DIR}/ic_launcher_round.png"
+              convert public/icons/pwa-maskable-512x512.png -resize "${FG_PX}x${FG_PX}" -strip "${DIR}/ic_launcher_foreground.png"
+            done
+            BG_XML="android/app/src/main/res/values/ic_launcher_background.xml"
+            if [ -f "$BG_XML" ]; then
+              sed -i 's/#[0-9A-Fa-f]\{6,8\}/#010205/g' "$BG_XML"
+            fi
+          fi
           ls -la android android/gradle/wrapper
 
       - name: Build Android APK

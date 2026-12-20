@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { auth, logOut } from '../lib/firebase.ts';
+import { auth, completeRedirectSignIn, logOut } from '../lib/firebase.ts';
 import { fetchProfile } from '../services/api.ts';
 import type { Profile } from '../types/index.ts';
 
@@ -8,6 +8,8 @@ interface AuthCtx {
   user: User | null;
   profile: Profile | null;
   loading: boolean;
+  authError: string | null;
+  clearAuthError: () => void;
   profileError: string | null;
   refreshProfile: () => Promise<void>;
   setProfile: React.Dispatch<React.SetStateAction<Profile | null>>;
@@ -18,6 +20,8 @@ const AuthContext = createContext<AuthCtx>({
   user: null,
   profile: null,
   loading: true,
+  authError: null,
+  clearAuthError: () => {},
   profileError: null,
   refreshProfile: async () => {},
   setProfile: () => {},
@@ -28,6 +32,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
 
   const loadProfile = useCallback(async () => {
@@ -59,10 +64,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let mounted = true;
+    void completeRedirectSignIn().then((redirectErr) => {
+      if (mounted && redirectErr) {
+        setAuthError(redirectErr);
+      }
+    });
     const unsub = onAuthStateChanged(auth, async (nextUser) => {
       if (!mounted) return;
       setUser(nextUser);
       if (nextUser) {
+        setAuthError(null);
         await loadProfile();
       } else {
         setProfile(null);
@@ -80,6 +91,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       unsub();
     };
   }, [loadProfile]);
+
+  const clearAuthError = useCallback(() => setAuthError(null), []);
 
   const refreshProfile = useCallback(async () => {
     if (auth.currentUser) {
@@ -108,6 +121,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user,
         profile,
         loading,
+        authError,
+        clearAuthError,
         profileError,
         refreshProfile,
         setProfile,

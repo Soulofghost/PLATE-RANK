@@ -29,7 +29,7 @@ export function AppLayout() {
       {/* Desktop Sidebar */}
       <aside className="hidden md:flex md:flex-col md:w-56 lg:w-60 shrink-0 border-r border-border-subtle bg-bg-surface sticky top-0 h-dvh">
         <div className="flex items-center gap-2.5 px-5 h-16 border-b border-border-subtle">
-          <img src="/icons/icon.svg" alt="PlateRank" className="h-7 w-7 rounded-md shrink-0" />
+          <img src="/icons/logo.png" alt="PlateRank" className="h-7 w-7 rounded-md shrink-0 object-cover" />
           <span className="font-semibold tracking-tight text-ink-primary whitespace-nowrap shrink-0">
             PlateRank
           </span>
@@ -58,7 +58,7 @@ export function AppLayout() {
       {/* Main Content */}
       <div className="flex-1 min-w-0 flex flex-col">
         {!online && <OfflineBanner />}
-        <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-5 pb-24 md:pb-10">
+        <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-[max(1.25rem,env(safe-area-inset-top))] pb-24 md:pb-10">
           <Outlet />
         </main>
       </div>

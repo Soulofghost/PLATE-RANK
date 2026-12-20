@@ -1,12 +1,91 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
+import {
+  getAuth,
+  getRedirectResult,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+} from 'firebase/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 export const googleAuthProvider = new GoogleAuthProvider();
+googleAuthProvider.setCustomParameters({ prompt: 'select_account' });
 
-export const signInWithGoogle = () => signInWithPopup(auth, googleAuthProvider);
+export function isEmbeddedAndroidWebView(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  return /Android/i.test(ua) && (/;\s*wv\)/i.test(ua) || /\bVersion\/[\d.]+\b.*Chrome\//i.test(ua));
+}
+
+export function isStandalonePwa(): boolean {
+  if (typeof window === 'undefined') return false;
+  return (
+    window.matchMedia?.('(display-mode: standalone)').matches === true ||
+    Boolean((navigator as Navigator & { standalone?: boolean }).standalone)
+  );
+}
+
+export function formatAuthError(err: unknown): string {
+  const code =
+    err && typeof err === 'object' && 'code' in err && typeof err.code === 'string'
+      ? err.code
+      : '';
+  const msg = err instanceof Error ? err.message : '';
+
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return 'Sign-in cancelled. Tap Continue with Google to try again.';
+  }
+  if (code === 'auth/popup-blocked') {
+    return 'Pop-up was blocked by your browser. Redirecting or try opening PlateRank in Chrome.';
+  }
+  if (code === 'auth/network-request-failed') {
+    return 'Network error during sign-in. Check your internet connection and try again.';
+  }
+  if (code === 'auth/unauthorized-domain') {
+    return 'This domain is not authorized in Firebase Authentication settings yet.';
+  }
+  if (/disallowed_useragent/i.test(msg) || isEmbeddedAndroidWebView()) {
+    return 'Google blocks sign-in inside embedded Android WebViews. Copy the link below and open PlateRank in Chrome to sign in and install the app.';
+  }
+  return msg || 'Google Sign-In failed. Please try again.';
+}
+
+export async function completeRedirectSignIn(): Promise<string | null> {
+  try {
+    await getRedirectResult(auth);
+    return null;
+  } catch (err) {
+    return formatAuthError(err);
+  }
+}
+
+export async function signInWithGoogle(): Promise<'popup' | 'redirect'> {
+  if (isStandalonePwa()) {
+    await signInWithRedirect(auth, googleAuthProvider);
+    return 'redirect';
+  }
+  try {
+    await signInWithPopup(auth, googleAuthProvider);
+    return 'popup';
+  } catch (err) {
+    const code =
+      err && typeof err === 'object' && 'code' in err && typeof err.code === 'string'
+        ? err.code
+        : '';
+    if (
+      code === 'auth/popup-blocked' ||
+      code === 'auth/operation-not-supported-in-this-environment'
+    ) {
+      await signInWithRedirect(auth, googleAuthProvider);
+      return 'redirect';
+    }
+    throw err;
+  }
+}
+
 export const logOut = () => signOut(auth);
 
 const DEFAULT_FETCH_TIMEOUT_MS = 25_000;

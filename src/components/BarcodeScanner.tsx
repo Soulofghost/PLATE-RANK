@@ -53,21 +53,39 @@ export function BarcodeScanner({ onDetected, busy }: Props) {
       scannerRef.current = qr;
       await qr.start(
         { facingMode: mode },
-        { fps: 10, qrbox: { width: 230, height: 140 } },
+        {
+          fps: 10,
+          qrbox: (viewfinderWidth, viewfinderHeight) => {
+            const minEdge = Math.max(100, Math.min(viewfinderWidth, viewfinderHeight));
+            return {
+              width: Math.min(240, Math.floor(minEdge * 0.85)),
+              height: Math.min(150, Math.floor(minEdge * 0.55)),
+            };
+          },
+        },
         async (decodedText) => {
           await stopCamera();
           onDetected(decodedText.trim());
         },
         () => {},
       );
-      setScanning(true);
+      if (mountedRef.current) setScanning(true);
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? `Camera unavailable: ${err.message}. Use image upload or manual entry below.`
-          : 'Unable to start camera scanner.',
-      );
-      setScanning(false);
+      const raw = err instanceof Error ? err.message : '';
+      if (/NotAllowedError|PermissionDenied|permission/i.test(raw)) {
+        setError(
+          'Camera permission denied. Allow camera access in your browser or app settings, or use From image / manual entry below.',
+        );
+      } else if (/NotFoundError|DevicesNotFound/i.test(raw)) {
+        setError('No camera found on this device. Use From image or manual barcode entry below.');
+      } else {
+        setError(
+          raw
+            ? `Camera unavailable: ${raw}. Use image upload or manual entry below.`
+            : 'Unable to start camera scanner.',
+        );
+      }
+      if (mountedRef.current) setScanning(false);
     }
   };
 
@@ -81,8 +99,9 @@ export function BarcodeScanner({ onDetected, busy }: Props) {
     const file = e.target.files?.[0];
     if (!file) return;
     setError(null);
+    await stopCamera();
     try {
-      const qr = scannerRef.current ?? new Html5Qrcode(containerId);
+      const qr = new Html5Qrcode(containerId);
       scannerRef.current = qr;
       const code = await qr.scanFile(file, false);
       onDetected(code.trim());

@@ -1419,6 +1419,11 @@ function normalizeUsdaFood(f: Record<string, unknown>) {
   };
 }
 
+// Return clean JSON 404 for unmatched /api/* routes instead of falling through to SPA HTML
+app.use('/api', (_req, res) => {
+  res.status(404).json({ error: 'API route not found.' });
+});
+
 // JSON / Express error middleware so malformed bodies or unexpected route errors never crash or return HTML 500s
 app.use((err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
   if (res.headersSent) {

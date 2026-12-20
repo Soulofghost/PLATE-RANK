@@ -408,11 +408,21 @@ export default function ScanPage() {
               return (
                 <div key={slot} className="space-y-1.5">
                   {photo ? (
-                    <img
-                      src={photo.dataUrl}
-                      alt={title}
-                      className="h-28 w-full object-cover rounded-control border border-border-subtle"
-                    />
+                    <button
+                      type="button"
+                      onClick={() => ocrFileRefs.current[slot]?.click()}
+                      className="relative block w-full group rounded-control overflow-hidden border border-border-subtle"
+                      aria-label={`Replace ${title} photo`}
+                    >
+                      <img
+                        src={photo.dataUrl}
+                        alt={title}
+                        className="h-28 w-full object-cover"
+                      />
+                      <span className="absolute inset-x-0 bottom-0 bg-black/65 px-2 py-1 text-[10px] font-medium text-white text-center">
+                        Tap to replace
+                      </span>
+                    </button>
                   ) : (
                     <button
                       type="button"

@@ -1,17 +1,22 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Navigate } from 'react-router-dom';
-import { Utensils } from 'lucide-react';
-import { signInWithGoogle } from '../lib/firebase.ts';
+import { Copy, Utensils } from 'lucide-react';
+import {
+  formatAuthError,
+  isEmbeddedAndroidWebView,
+  signInWithGoogle,
+} from '../lib/firebase.ts';
 import { useAuth } from '../contexts/AuthContext.tsx';
 import { useToast } from '../contexts/ToastContext.tsx';
 import { Button } from '../components/ui/Primitives.tsx';
 
 export default function AuthPage() {
-  const { user, profile } = useAuth();
+  const { user, profile, authError, clearAuthError } = useAuth();
   const { showToast } = useToast();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [imgFailed, setImgFailed] = useState(false);
+  const inAndroidWebView = useMemo(() => isEmbeddedAndroidWebView(), []);
 
   if (user) {
     if (profile && !profile.onboardingCompleted) {
@@ -22,17 +27,30 @@ export default function AuthPage() {
 
   const handleGoogle = async () => {
     setError(null);
+    clearAuthError();
     setLoading(true);
     try {
-      await signInWithGoogle();
-      showToast('Signed in with Google', 'success');
+      const mode = await signInWithGoogle();
+      if (mode === 'popup') {
+        showToast('Signed in with Google', 'success');
+      }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Google Sign-In failed.';
-      setError(msg);
+      setError(formatAuthError(err));
     } finally {
       setLoading(false);
     }
   };
+
+  const handleCopyUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.origin);
+      showToast('Link copied — paste it into Chrome to sign in.', 'success');
+    } catch {
+      showToast('Copy the site address from the bar and open it in Chrome.', 'error');
+    }
+  };
+
+  const displayedError = error ?? authError;
 
   return (
     <div className="min-h-dvh grid grid-cols-1 lg:grid-cols-12 bg-bg">
@@ -63,10 +81,10 @@ export default function AuthPage() {
       </div>
 
       {/* Right sign-in panel */}
-      <div className="lg:col-span-5 flex flex-col justify-center px-6 sm:px-12 py-12">
+      <div className="lg:col-span-5 flex flex-col justify-center px-6 sm:px-12 py-12 pt-safe pb-safe">
         <div className="w-full max-w-sm mx-auto space-y-8">
           <div className="flex items-center gap-3">
-            <img src="/icons/icon.svg" alt="PlateRank" className="h-10 w-10 rounded-xl shrink-0" />
+            <img src="/icons/logo.png" alt="PlateRank" className="h-10 w-10 rounded-xl shrink-0 object-cover" />
             <span className="text-xl font-semibold tracking-tight text-ink-primary">PlateRank</span>
           </div>
 
@@ -95,7 +113,20 @@ export default function AuthPage() {
               Continue with Google
             </Button>
 
-            {error && <p className="text-xs text-accent-coral leading-snug">{error}</p>}
+            {inAndroidWebView && (
+              <div className="rounded-control border border-border-subtle bg-bg-surface p-3 space-y-2">
+                <p className="text-xs text-ink-secondary leading-relaxed">
+                  Google blocks Sign-In inside embedded Android WebViews. For one-tap login, open PlateRank in Chrome and choose <span className="text-ink-primary font-medium">Add to Home screen</span>.
+                </p>
+                <Button size="sm" variant="secondary" className="w-full" onClick={() => void handleCopyUrl()}>
+                  <Copy className="h-3.5 w-3.5" /> Copy link for Chrome
+                </Button>
+              </div>
+            )}
+
+            {displayedError && (
+              <p className="text-xs text-accent-coral leading-snug">{displayedError}</p>
+            )}
           </div>
 
           <div className="pt-6 border-t border-border-subtle grid grid-cols-3 gap-4 text-xs">
