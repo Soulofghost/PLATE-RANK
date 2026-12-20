@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">PlateRank</string>
+    <string name="title_activity_main">PlateRank</string>
+    <string name="package_name">app.platerank.nutrition</string>
+    <string name="custom_url_scheme">app.platerank.nutrition</string>
+</resources>

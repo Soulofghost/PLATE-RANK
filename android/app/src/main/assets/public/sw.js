@@ -1,5 +1,5 @@
-const CACHE_NAME = 'platerank-shell-v1';
-const APP_SHELL = ['/', '/manifest.webmanifest', '/icons/icon.svg'];
+const CACHE_NAME = 'platerank-shell-v2';
+const APP_SHELL = ['/', '/manifest.webmanifest', '/icons/logo.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -39,8 +39,10 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put('/', copy)).catch(() => {});
+          if (response.ok && response.type === 'basic') {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('/', copy)).catch(() => {});
+          }
           return response;
         })
         .catch(() => caches.match('/')),

@@ -31,7 +31,7 @@ export default function AuthPage() {
     setLoading(true);
     try {
       const mode = await signInWithGoogle();
-      if (mode === 'popup') {
+      if (mode === 'popup' || mode === 'native') {
         showToast('Signed in with Google', 'success');
       }
     } catch (err) {

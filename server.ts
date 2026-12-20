@@ -52,6 +52,45 @@ app.use((_req, res, next) => {
   next();
 });
 
+// Explicit CORS allowlist for native Capacitor WebView origins and configured web origins
+const ALLOWED_CORS_ORIGINS = new Set<string>([
+  'https://localhost',
+  'http://localhost',
+  'capacitor://localhost',
+  'https://platerank-442993684029.asia-southeast1.run.app',
+]);
+for (const candidate of [
+  process.env['APP_URL'],
+  ...(process.env['ALLOWED_ORIGINS'] ?? '').split(','),
+]) {
+  const trimmed = candidate?.trim();
+  if (!trimmed) continue;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:' || parsed.protocol === 'capacitor:') {
+      ALLOWED_CORS_ORIGINS.add(parsed.origin);
+    }
+  } catch {
+    // Ignore malformed origin entries
+  }
+}
+
+app.use('/api', (req, res, next) => {
+  const origin = req.headers.origin;
+  if (origin && ALLOWED_CORS_ORIGINS.has(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, x-user-timezone');
+    res.setHeader('Access-Control-Max-Age', '86400');
+  }
+  if (req.method === 'OPTIONS') {
+    res.status(origin && ALLOWED_CORS_ORIGINS.has(origin) ? 204 : 403).end();
+    return;
+  }
+  next();
+});
+
 // Lightweight unauthenticated health probe for load balancers & uptime checks
 app.get('/api/health', async (_req, res) => {
   try {

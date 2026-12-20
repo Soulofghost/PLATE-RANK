@@ -3,12 +3,34 @@
 	"appName": "PlateRank",
 	"webDir": "dist",
 	"server": {
-		"url": "https://ais-pre-h32n6py3cpl37twcre5ls5-360701490977.asia-southeast1.run.app",
 		"androidScheme": "https",
 		"cleartext": false
 	},
 	"android": {
 		"allowMixedContent": false,
 		"backgroundColor": "#0B0D0F"
+	},
+	"plugins": {
+		"SplashScreen": {
+			"launchShowDuration": 2000,
+			"launchAutoHide": false,
+			"backgroundColor": "#0B0D0F",
+			"androidSplashResourceName": "splash",
+			"androidScaleType": "CENTER_CROP",
+			"showSpinner": false,
+			"splashFullScreen": true,
+			"splashImmersive": false
+		},
+		"StatusBar": {
+			"style": "DARK",
+			"backgroundColor": "#0B0D0F",
+			"overlaysWebView": false
+		},
+		"FirebaseAuthentication": {
+			"skipNativeAuth": true,
+			"providers": [
+				"google.com"
+			]
+		}
 	}
 }

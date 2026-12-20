@@ -9,5 +9,10 @@ coverage/
 supabase/.temp/
 supabase/functions/.env
 *.apk
+*.aab
 *.zip
+*.jks
+*.keystore
 release-assets/
+android/keystore.properties
+android/app/google-services.json

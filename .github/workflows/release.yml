@@ -1,4 +1,4 @@
-name: Build & Publish GitHub Release (APK + ZIP)
+name: Build & Publish GitHub Release (APK + AAB + ZIP)
 
 on:
   push:
@@ -65,7 +65,7 @@ jobs:
 
       - name: Verify required project files
         run: |
-          for req in package.json index.html vite.config.ts firebase-applet-config.json; do
+          for req in package.json index.html vite.config.ts firebase-applet-config.json capacitor.config.json; do
             if [ ! -e "$req" ]; then
               echo "::error::Missing required file in repository: $req"
               exit 1
@@ -90,6 +90,7 @@ jobs:
             src \
             public \
             docs \
+            scripts \
             supabase \
             capacitor.config.json \
             firebase-applet-config.json \
@@ -107,7 +108,7 @@ jobs:
             fi
           done
           zip -r "platerank-${VERSION}.zip" "${FILES[@]}" \
-            -x "node_modules/*" ".git/*" "*.env" "*.env.local" "supabase/.temp/*"
+            -x "node_modules/*" ".git/*" "*.env" "*.env.local" "*.jks" "*.keystore" "supabase/.temp/*"
 
       - name: Upload ZIP artifact
         uses: actions/upload-artifact@v7
@@ -115,8 +116,8 @@ jobs:
           name: platerank-release-zip
           path: platerank-*.zip
 
-  build-apk:
-    name: Build Android APK
+  build-android:
+    name: Build Android (Debug APK + Signed APK/AAB)
     runs-on: ubuntu-latest
     needs: prepare
     steps:
@@ -140,107 +141,111 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Setup Android SDK
+      - name: Setup Android SDK 35
         uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools build-tools;35.0.0 platforms;android-35'
 
-      - name: Install dependencies & build web assets
+      - name: Install dependencies
         run: |
           if [ -f bun.lock ]; then
             bun install --frozen-lockfile || bun install
           else
             npm install --no-audit --no-fund --legacy-peer-deps
           fi
+
+      - name: Type-check & build bundled frontend
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+        run: |
+          bunx tsc --noEmit
           bun run build
 
-      - name: Override Capacitor server URL if configured
-        env:
-          PLATERANK_APP_URL: ${{ vars.PLATERANK_APP_URL }}
-        run: |
-          if [ -n "$PLATERANK_APP_URL" ]; then
-            node -e "
-              const fs = require('fs');
-              const cfg = JSON.parse(fs.readFileSync('capacitor.config.json', 'utf8'));
-              cfg.server = { ...(cfg.server || {}), url: process.env.PLATERANK_APP_URL };
-              fs.writeFileSync('capacitor.config.json', JSON.stringify(cfg, null, 2) + '\n');
-              const off = 'dist/offline.html';
-              if (fs.existsSync(off)) {
-                const html = fs.readFileSync(off, 'utf8').replace(
-                  'https://ais-pre-h32n6py3cpl37twcre5ls5-360701490977.asia-southeast1.run.app',
-                  process.env.PLATERANK_APP_URL
-                );
-                fs.writeFileSync(off, html);
-              }
-            "
-          fi
-
-      - name: Sync Capacitor Android project
+      - name: Ensure complete Capacitor 7 Android project
         run: |
           if [ ! -f android/gradlew ] || [ ! -f android/gradle/wrapper/gradle-wrapper.jar ] || [ ! -f android/settings.gradle ] || [ ! -f android/build.gradle ] || [ ! -f android/app/build.gradle ] || [ ! -f android/app/src/main/java/app/platerank/nutrition/MainActivity.java ]; then
-            echo "Android project or Gradle wrapper is missing/incomplete; regenerating from @capacitor/android..."
+            echo "Android project or Gradle wrapper is missing/incomplete; regenerating from @capacitor/android@7..."
             rm -rf android
             ./node_modules/.bin/cap add android
           fi
-          node -e "
-            const fs = require('fs');
-            const p = 'android/app/src/main/AndroidManifest.xml';
-            if (fs.existsSync(p)) {
-              let xml = fs.readFileSync(p, 'utf8');
-              if (!xml.includes('android.permission.CAMERA')) {
-                xml = xml.replace(
-                  '</manifest>',
-                  '    <uses-permission android:name=\"android.permission.CAMERA\" />\n    <uses-feature android:name=\"android.hardware.camera\" android:required=\"false\" />\n</manifest>'
-                );
-                fs.writeFileSync(p, xml);
-                console.log('Added CAMERA permission to AndroidManifest.xml');
-              }
-            }
-          "
+          command -v convert >/dev/null 2>&1 || (sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick)
+          node scripts/configure-android.mjs
           ./node_modules/.bin/cap sync android
-          if command -v convert >/dev/null 2>&1 || (sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick); then
-            set -e
-            for entry in "mdpi:48:108" "hdpi:72:162" "xhdpi:96:216" "xxhdpi:144:324" "xxxhdpi:192:432"; do
-              IFS=":" read -r DENSITY ICON_PX FG_PX <<< "$entry"
-              DIR="android/app/src/main/res/mipmap-${DENSITY}"
-              mkdir -p "$DIR"
-              convert public/icons/pwa-512x512.png -resize "${ICON_PX}x${ICON_PX}" -strip "${DIR}/ic_launcher.png"
-              convert public/icons/pwa-maskable-512x512.png -resize "${ICON_PX}x${ICON_PX}" -strip "${DIR}/ic_launcher_round.png"
-              convert public/icons/pwa-maskable-512x512.png -resize "${FG_PX}x${FG_PX}" -strip "${DIR}/ic_launcher_foreground.png"
-            done
-            BG_XML="android/app/src/main/res/values/ic_launcher_background.xml"
-            if [ -f "$BG_XML" ]; then
-              sed -i 's/#[0-9A-Fa-f]\{6,8\}/#010205/g' "$BG_XML"
-            fi
-          fi
           ls -la android android/gradle/wrapper
 
-      - name: Build Android APK
+      - name: Restore optional google-services.json from Secret
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > android/app/google-services.json
+            echo "Restored android/app/google-services.json from secret."
+          else
+            echo "::notice::GOOGLE_SERVICES_JSON_BASE64 not set; native Google Sign-In requires google-services.json + SHA-1 in Firebase Console."
+          fi
+
+      - name: Build Debug APK
         working-directory: android
         run: |
-          if [ ! -f gradlew ]; then
-            echo "::error::android/gradlew still missing after cap add android"
-            exit 1
-          fi
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon --stacktrace
 
-      - name: Copy APK to release filename
+      - name: Copy Debug APK artifact
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk "platerank-${VERSION}.apk"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "platerank-${VERSION}-debug.apk"
 
-      - name: Upload APK artifact
+      - name: Check release signing secrets
+        id: signing
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PW: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PW" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PW" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "Release signing secrets detected — building signed APK and AAB."
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Release signing secrets not configured; skipping signed release APK and AAB (debug APK built successfully)."
+          fi
+
+      - name: Build Signed Release APK & Play Store AAB
+        if: steps.signing.outputs.enabled == 'true'
+        working-directory: android
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          KS_PATH="${RUNNER_TEMP}/platerank-release.jks"
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$KS_PATH"
+          export ANDROID_KEYSTORE_PATH="$KS_PATH"
+          ./gradlew assembleRelease bundleRelease --no-daemon --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk "../platerank-${VERSION}.apk"
+          cp app/build/outputs/bundle/release/app-release.aab "../platerank-${VERSION}.aab"
+
+      - name: Clean up temporary signing files
+        if: always()
+        run: |
+          rm -f "${RUNNER_TEMP}/platerank-release.jks" android/app/google-services.json
+
+      - name: Upload Android artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: platerank-release-apk
-          path: platerank-*.apk
+          name: platerank-android-artifacts
+          path: |
+            platerank-*.apk
+            platerank-*.aab
 
   publish-release:
     name: Publish GitHub Release
-    needs: [prepare, build-zip, build-apk]
-    if: always() && (needs.build-zip.result == 'success' || needs.build-apk.result == 'success') && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != ''))
+    needs: [prepare, build-zip, build-android]
+    if: always() && (needs.build-zip.result == 'success' || needs.build-android.result == 'success') && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != ''))
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -266,8 +271,10 @@ jobs:
           generate_release_notes: true
           body: |
             ## Downloads
-            - **Android App (`.apk`)**: Tap `platerank-${{ needs.prepare.outputs.version }}.apk` to download and install on Android (enable *Install unknown apps* if prompted). Signed with the debug keystore for sideloading.
-            - **Production Bundle (`.zip`)**: Built web client (`dist/`), Express API server, database migrations, docs, and source code.
+            - **Debug Android APK (`-debug.apk`)**: Install directly on Android for testing (enable *Install unknown apps* if prompted).
+            - **Signed Release APK (`.apk`)**: Production-signed APK (included when GitHub signing secrets are configured).
+            - **Signed Play Store AAB (`.aab`)**: Production-signed Android App Bundle for Google Play Console (included when GitHub signing secrets are configured).
+            - **Production Bundle (`.zip`)**: Built web client (`dist/`), Express API server, Android config script, database migrations, docs, and source code.
             - **Integrity (`SHA256SUMS.txt`)**: SHA-256 checksums for verifying downloads.
           files: |
             release-assets/*

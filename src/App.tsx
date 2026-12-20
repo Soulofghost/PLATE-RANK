@@ -5,6 +5,7 @@ import { AuthProvider, useAuth } from './contexts/AuthContext.tsx';
 import { ToastProvider } from './contexts/ToastContext.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { AppLayout } from './layouts/AppLayout.tsx';
+import { NativeBackButtonHandler } from './lib/native.ts';
 
 // Retry failed dynamic imports cleanly so brief network/server restarts never crash route navigation.
 function lazyWithRetry<T extends React.ComponentType<any>>(
@@ -63,6 +64,7 @@ export default function App() {
       <ToastProvider>
         <AuthProvider>
           <BrowserRouter>
+            <NativeBackButtonHandler />
             <Suspense fallback={<FullScreenSpinner />}>
               <Routes>
                 <Route path="/auth" element={<AuthPage />} />
